@@ -1080,7 +1080,7 @@ const DASH_GROUPS = [['project', 'Project'], ['client', 'Client'], ['tag', 'Tag'
 async function renderDashboard(page) {
   const D = S.dash;
   if (!D.from) [D.from, D.to] = rangeOf('week');
-  const team = isAdmin() && D.who === 'team';
+  const team = D.who === 'team';
   if (!team && D.group === 'user') D.group = 'project';
   const entries = await fetchEntries({ from: D.from, to: D.to, userId: team ? null : S.me.id });
   if (S.view !== 'dashboard') return;
@@ -1099,7 +1099,7 @@ async function renderDashboard(page) {
     <div class="page-head"><h1>Dashboard</h1>
       <div class="row">
         <select id="d-group" aria-label="Group by">${DASH_GROUPS.filter(g => team || g[0] !== 'user').map(([k, l]) => `<option value="${k}" ${D.group === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        ${isAdmin() ? `<select id="d-who" aria-label="Who"><option value="me">Only me</option><option value="team" ${team ? 'selected' : ''}>Team</option></select>` : ''}
+        <select id="d-who" aria-label="Who"><option value="me">Only me</option><option value="team" ${team ? 'selected' : ''}>Team</option></select>
         ${rangeHtml(D.from, D.to)}
       </div>
     </div>
@@ -1329,17 +1329,16 @@ async function renderReports(page) {
   const R = S.rep;
   if (!R.from) [R.from, R.to] = rangeOf('week');
   const from = R.from, to = R.to;
-  const userId = isAdmin() ? (R.user || null) : S.me.id;
+  const userId = R.user || null;   // iedereen ziet het hele team (schema-v11)
   let entries = await fetchEntries({ from, to, userId, projectId: R.project || null });
   if (S.view !== 'reports') return;
   if (R.client) entries = entries.filter(e => R.client === '__none' ? !projectOf(e)?.client_id : projectOf(e)?.client_id === R.client);
   if (R.tag) entries = entries.filter(e => R.tag === '__none' ? !e.tag_ids?.length : e.tag_ids?.includes(R.tag));
   if (R.desc) entries = entries.filter(e => e.description.toLowerCase().includes(R.desc.toLowerCase()));
-  if (!isAdmin()) { if (R.g1 === 'user') R.g1 = 'project'; if (R.g2 === 'user') R.g2 = 'description'; }
 
   const secOf = e => clipSec(e, from, to);
   const total = entries.reduce((a, e) => a + secOf(e), 0);
-  const groups = GROUPS.filter(g => isAdmin() || g[0] !== 'user').filter(g => S.tagsReady || g[0] !== 'tag');
+  const groups = GROUPS.filter(g => S.tagsReady || g[0] !== 'tag');
   const fbtn = (k, label, val) => `<button class="fbtn ${val ? 'on' : ''}" data-f="${k}">${label}${val ? `: <b>${esc(val)}</b>` : ''}${icon('down')}</button>`;
   const nameOfFilter = {
     user: R.user && (profileOf(R.user)?.full_name || ''), client: R.client && (R.client === '__none' ? 'without client' : byId(S.clients, R.client)?.name || ''),
@@ -1353,7 +1352,7 @@ async function renderReports(page) {
     </div>
     <div class="card filterbar">
       <span class="flabel">Filter</span>
-      ${isAdmin() ? fbtn('user', 'Team', nameOfFilter.user) : ''}
+      ${fbtn('user', 'Team', nameOfFilter.user)}
       ${fbtn('client', 'Client', nameOfFilter.client)}
       ${fbtn('project', 'Project', nameOfFilter.project)}
       ${S.tagsReady ? fbtn('tag', 'Tag', nameOfFilter.tag) : ''}
@@ -1380,7 +1379,7 @@ async function renderReports(page) {
   if (R.tab === 'summary') {
     const rows = groupRows(entries, R.g1, secOf).map((r, i) => ({ ...r, color: groupColor(R.g1, r.k, i) }));
     const sub = r => R.g2 ? groupRows(entries.filter(e => groupKeys(e, R.g1).includes(r.k)), R.g2, secOf) : [];
-    const name = (r, g) => g === 'project' ? projLabel(byId(S.projects, r.k)) : g === 'user' && profileOf(r.k) ? `<span class="row" style="flex-wrap:nowrap">${avatar(profileOf(r.k))}${esc(profileOf(r.k).full_name)}</span>` : esc(groupText(r, g));
+    const name = (r, g) => g === 'project' ? projLabel(byId(S.projects, r.k)) : g === 'user' && profileOf(r.k) ? `<span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle">${avatar(profileOf(r.k))}${esc(profileOf(r.k).full_name)}</span>` : esc(groupText(r, g));
     body.innerHTML = `
       <div class="card-head"><div class="row small"><span class="muted">Group by</span>
         <select id="r-g1" aria-label="Group by">${groups.map(([k, l]) => `<option value="${k}" ${R.g1 === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -1399,12 +1398,12 @@ async function renderReports(page) {
     $$('[data-open]', body).forEach(b => b.onclick = () => { const k = b.dataset.open; R.open.has(k) ? R.open.delete(k) : R.open.add(k); refreshPage(); });
   } else if (R.tab === 'detailed') {
     const sorted = [...entries].sort((a, b) => entryStart(b) - entryStart(a));
-    body.innerHTML = sorted.length ? `<div class="table-wrap"><table><thead><tr><th>Time entry</th>${isAdmin() ? '<th>User</th>' : ''}<th>Date</th><th>Time</th><th class="r">Duration</th><th></th></tr></thead><tbody>
+    body.innerHTML = sorted.length ? `<div class="table-wrap"><table><thead><tr><th>Time entry</th><th>User</th><th>Date</th><th>Time</th><th class="r">Duration</th><th></th></tr></thead><tbody>
       ${sorted.map(e => `<tr data-id="${e.id}"><td>${e.description ? esc(e.description) : '<span class="muted">(no description)</span>'}${tagChips(e.tag_ids)}<div class="small">${projLabel(projectOf(e))}</div></td>
-        ${isAdmin() ? `<td>${esc(entryUserName(e))}</td>` : ''}
+        <td><span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle">${avatar(profileOf(e.user_id) || { full_name: entryUserName(e) })}${esc(entryUserName(e))}</span></td>
         <td class="num">${esc(fmtDate(entryStart(e), { day: '2-digit', month: '2-digit', year: 'numeric' }))}</td>
         <td class="num muted">${hm(entryStart(e))} – ${e.end_at ? hm(entryEnd(e)) : 'now'}</td><td class="r num"><b>${fmtHMS(entrySec(e))}</b></td>
-        <td class="r"><button class="btn icon ghost" data-edit aria-label="Edit">${icon('edit')}</button></td></tr>`).join('')}
+        <td class="r">${isAdmin() || e.user_id === S.me.id ? `<button class="btn icon ghost" data-edit aria-label="Edit">${icon('edit')}</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">No time entries for these filters.</div>';
     $$('[data-edit]', body).forEach(b => b.onclick = () => openEntryModal(entries.find(x => x.id === b.closest('tr').dataset.id)));
   } else {
@@ -1670,7 +1669,7 @@ async function renderProjects(page) {
   $$('[data-sort]').forEach(b => b.onclick = () => { const k = b.dataset.sort; P.dir = P.sort === k ? -P.dir : (k === 'tracked' ? -1 : 1); P.sort = k; refreshPage(); });
   $$('[data-rep]').forEach(a => a.onclick = ev => {
     const [from, to] = rangeOf('year');
-    Object.assign(S.rep, { project: a.closest('tr').dataset.id, client: '', tag: '', desc: '', from, to, tab: 'summary', g1: isAdmin() ? 'user' : 'day', g2: '' });
+    Object.assign(S.rep, { project: a.closest('tr').dataset.id, client: '', tag: '', desc: '', from, to, tab: 'summary', g1: 'user', g2: '' });
   });
   $('#p-new').onclick = () => openProjectModal(null);
   $$('[data-edit]').forEach(b => b.onclick = () => openProjectModal(byId(S.projects, b.closest('tr').dataset.id)));
@@ -1856,14 +1855,14 @@ async function renderTeam(page) {
       ${members.map(p => {
         const l = live.get(p.id), pj = l && byId(S.projects, l.running_project);
         return `<tr data-id="${p.id}">
-          <td><span class="row" style="flex-wrap:nowrap">${avatar(p)}<span>${esc(p.full_name || p.email)}${p.id === S.me.id ? ' <span class="muted">(you)</span>' : ''}
+          <td><span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle">${avatar(p)}<span>${esc(p.full_name || p.email)}${p.id === S.me.id ? ' <span class="muted">(you)</span>' : ''}
             ${l ? `<br><span class="tag live" title="Since ${hm(new Date(l.running_since))}">● working${pj ? ' · ' + esc(pj.name) : ''}</span>` : ''}${p.active ? '' : ' <span class="tag off">inactive</span>'}</span></span></td>
           <td>${esc(p.email)}</td>
           <td>${isAdmin() && p.id !== S.me.id ? `<button class="rolebtn" data-role>${roleTag(p.role)}</button>` : roleTag(p.role)}</td>
           ${isAdmin() ? `<td class="r"><button class="btn icon ghost" data-more aria-label="More">${icon('dots')}</button></td>` : ''}
         </tr>`;
       }).join('')}
-      ${pending.map(w => `<tr data-pend="${esc(w.email)}"><td><span class="row" style="flex-wrap:nowrap">${avatar({ id: w.email, full_name: w.name || w.email })}<span>${esc(w.name || w.email)}<br><span class="muted small">${w.invited ? 'Invited, no account yet' : 'No account yet'}${w.entries ? ` · ${w.entries} imported time entries` : ''}</span></span></span></td>
+      ${pending.map(w => `<tr data-pend="${esc(w.email)}"><td><span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle">${avatar({ id: w.email, full_name: w.name || w.email })}<span>${esc(w.name || w.email)}<br><span class="muted small">${w.invited ? 'Invited, no account yet' : 'No account yet'}${w.entries ? ` · ${w.entries} imported time entries` : ''}</span></span></span></td>
         <td>${esc(w.email)}</td><td>${roleTag(w.role)}</td>${isAdmin() ? `<td class="r"><button class="btn icon ghost" data-pmore aria-label="More">${icon('dots')}</button></td>` : ''}</tr>`).join('')}
       </tbody></table>` : '<div class="empty">No members found.</div>'}
     </div>`;

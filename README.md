@@ -49,6 +49,7 @@ Nieuwe functies die de database wijzigen komen als apart script in `supabase/`. 
 | [`supabase/schema-v8-favoriete-projecten.sql`](supabase/schema-v8-favoriete-projecten.sql) | favoriete projecten (ster) per account |
 | [`supabase/schema-v9-projecten-aanpassen.sql`](supabase/schema-v9-projecten-aanpassen.sql) | eigen projecten achteraf aanpassen (naam, klant, kleur) |
 | [`supabase/schema-v10-iedereen-projecten-aanpassen.sql`](supabase/schema-v10-iedereen-projecten-aanpassen.sql) | iedereen mag naam, klant en kleur van elk project aanpassen (vervangt v9) |
+| [`supabase/schema-v11-rapporten-hele-team.sql`](supabase/schema-v11-rapporten-hele-team.sql) | iedereen ziet in Reports en Dashboard de uren van het hele team |
 
 ## Overzetten vanuit Clockify
 
@@ -94,3 +95,4 @@ python3 -m http.server 8000
 | `supabase/schema-v8-favoriete-projecten.sql` | update: favoriete projecten |
 | `supabase/schema-v9-projecten-aanpassen.sql` | update: eigen projecten aanpassen |
 | `supabase/schema-v10-iedereen-projecten-aanpassen.sql` | update: iedereen mag projecten aanpassen |
+| `supabase/schema-v11-rapporten-hele-team.sql` | update: rapporten van het hele team voor iedereen |
