@@ -12,7 +12,7 @@ const IS_CONFIGURED = CFG.SUPABASE_URL && !CFG.SUPABASE_URL.includes('JOUW-PROJE
 const URL_HASH = new URLSearchParams(location.hash.slice(1));
 const IS_RECOVERY_LINK = URL_HASH.get('type') === 'recovery';
 
-const sb = IS_CONFIGURED ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
+const sb = IS_CONFIGURED && window.supabase ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
 
 // Kleuren voor projecten: vaste volgorde, gevalideerd op kleurenblind-onderscheid.
 const PROJECT_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948'];
@@ -255,9 +255,21 @@ applyTheme();
 // =====================================================================
 // Opstart, login
 // =====================================================================
+// Opstartfout zichtbaar tonen in plaats van een leeg scherm
+function bootError(msg) {
+  app.innerHTML = `<div class="auth"><div class="card"><div class="brand">${LOGO}Polyfy</div><div class="err">${esc(msg)}</div>
+    <p class="row"><button class="btn primary" id="be-retry">Try again</button><button class="btn" id="be-reset">Sign in again</button></p></div></div>`;
+  $('#be-retry').onclick = () => location.reload();
+  // Oude/vastgelopen sessie in deze browser wissen en opnieuw laten inloggen
+  $('#be-reset').onclick = () => { try { Object.keys(localStorage).filter(k => k.startsWith('sb-')).forEach(k => localStorage.removeItem(k)); } catch (_) {} location.reload(); };
+}
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+
 async function init() {
   if (!IS_CONFIGURED) return renderSetup();
-  const { data: { session } } = await sb.auth.getSession();
+  if (!sb) return bootError('The Supabase library could not be loaded (cdn.jsdelivr.net / unpkg.com). Check your internet connection, ad blocker or firewall and try again.');
+  app.innerHTML = '<div class="auth"><div class="muted">Loading…</div></div>';
+  const { data: { session } } = await withTimeout(sb.auth.getSession(), 15000, 'No response from Supabase. The database may be paused or unreachable: check the project on supabase.com and try again.');
   S.session = session;
   sb.auth.onAuthStateChange((event, s) => {
     if (event === 'PASSWORD_RECOVERY') { S.session = s; S.recovery = true; renderAuth('reset'); return; }
@@ -273,7 +285,7 @@ async function start() {
   if (!S.session) return renderAuth('login');
   app.innerHTML = '<div class="auth"><div class="muted">Loading…</div></div>';
   try {
-    await loadBase();
+    await withTimeout(loadBase(), 30000, 'No response from Supabase. The database may be paused or unreachable: check the project on supabase.com and try again.');
     if (!S.me) throw new Error('No profile found. Was schema.sql run in Supabase?');
     if (!S.me.active) {
       app.innerHTML = `<div class="auth"><div class="card"><div class="brand">${LOGO}Polyfy</div><p>Your account has been deactivated. Please contact an admin.</p><button class="btn" id="lo">Log out</button></div></div>`;
@@ -1963,4 +1975,4 @@ function openMemberModal(p) {
   };
 }
 
-init().catch(fail);
+init().catch(err => { console.error(err); bootError(err?.message || String(err)); });
